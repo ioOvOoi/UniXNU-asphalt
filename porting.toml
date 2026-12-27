@@ -4,16 +4,186 @@ schema_version = 1
 name = "asphalt"
 soc = "SM8475"
 os_profile = "macos-27.3-26C5035r"
-summary = "Lenovo Legion Y700 Gen 2 (2023, TB320FC) native macOS 27.3 on SM8475: UniXNU format 2 bring-up, slice 1 (kernel + GOP display + buttons from a RAM payload; no UFS, GPU, Wi-Fi yet)."
+summary = "联想拯救者 Y700 二代 TB320FC 的原生 macOS 27.3 移植。已完成部分主机构建检查，未验证实机启动。"
 
 [[area]]
 id = "configuration"
 status = "host-verified"
-paths = ["board.toml", "feeds.toml", "configs/**", "dts/**", "patches/**"]
-inputs = ["UniXNU-xiaomipad8pro board.toml (4 KiB macOS tablet, slice 1)", "UniXNU-sheng board.toml (macOS override reference)", "UniXNU-soc-seed sm8475 (document97)", "this tablet's running mainline device tree (2026-12-19)"]
-configuration = ["board.toml selects dts/asphalt.dts, asphalt_macos_defconfig (4 KiB), soc sm8475 (local fork with patches/xnu-12377/series), macos-27.3-26C5035r", "XNU window 0x900000000 + 0x17ce00000 (ends at the stock ramoops); four other DRAM banks reserved"]
-findings = ["dts/asphalt.dts compiles with dtc against sm8475.dtsi (5057-byte dtb); memory, ramoops, splash, cpus, ufshc, intc nodes present", "SM8475 numbers cores in MPIDR Affinity1 like SM8550; the generic native-smp-secondary patch applies unchanged"]
-completion = ["Host: TOML parse and dtc compile of the device tree. No device run yet."]
-limits = ["UEFI board package (asphaltPkg) not written; firmware step is unverified", "unique_chip_id and the stock boot DTB are device-side inputs, not collected"]
-next_action = ["Derive Platforms/Lenovo/asphaltPkg from uefi-liuqin pongPkg", "First macOS-runner compile of kernel + payload"]
+paths = ["board.toml", "configs/**", "feeds.toml", "patches/**", "upstream.lock.json", "tests/Board.py"]
+components = []
+inputs = ["UniXNU f383c9fa、SM8475 公共层 a8b37cd0、macos-27.3-26C5035r。"]
+configuration = ["采用格式 2 的设备仓库。默认配置禁用板级 UFS 驱动，移除继承的 userdata 目标。"]
+procedure = ["在电脑准备两份锁定的源码和 dtc，运行 tests/Board.py。目录可以通过 --unixnu 和 --soc 指定。"]
+findings = ["显式的 UFS 配置和默认配置可以在同一输出目录依次选择。配置冲突会停止构建。"]
+completion = ["两套配置都须选中 asphalt，并在固件和组件打包阶段保持选择。"]
+limits = ["只验证了框架配置解析和设备树生成。未链接完整内核。"]
+next_action = ["取得对应板型的可核验平台文件后，再验证完整构建。"]
+evidence = [{ kind = "host", reference = "tests/Board.py", result = "配置切换、固件预检 DTB 一致性和拒绝 userdata 通过。", command = "python3 -B tests/Board.py --unixnu ../Pinned/UniXNU__UniXNU --soc ../Sources/epiloguess__UniXNU-sm8475-common", revision = "01076293c8d3ad87955fad581d68ea3e937a9d3d" }]
+
+[[area]]
+id = "firmware"
+status = "planned"
+paths = ["board.toml", "upstream.lock.json", "scripts/build-linux.sh"]
+components = ["DarwinBoot"]
+inputs = ["Mu-Silicium 版本 54cbe7de，另需联想的配置与平台包。"]
+configuration = ["目标为 Resources/Configs/asphalt.toml 和 Platforms/Lenovo/asphaltPkg/asphalt.dsc。"]
+procedure = ["按锁定的提交检查文件是否齐全，再独立核对内存映射、启动服务和平台初始化。"]
+findings = ["公开的 Mu 基线只有 Xiaomi 与 Nothing 平台，缺少联想覆盖层。"]
+completion = ["联想平台可以在主机生成固件，并有同机型的 DarwinBoot 引导记录。"]
+limits = ["没有本设备的可复现固件成果。其他设备的初始化代码不能替代联想平台。"]
+next_action = ["核实上游是否可发布与该提交配套的 asphaltPkg。"]
+evidence = []
+
+[[area]]
+id = "cpu"
+status = "planned"
+paths = ["configs/**", "board.toml", "patches/**"]
+components = ["ArmDTPlatform", "ArmCpu"]
+inputs = ["SM8475，GICv3，PSCI SMC，19.2 MHz 通用计时器。"]
+configuration = ["采用设备树平台和 ArmCpu，早期内核参数 cpus=1。"]
+procedure = ["检查生成的 ADT 与中断控制器配置，分别验证计时器、中断和多核启动。"]
+findings = ["公共层按 Affinity1 描述八核。当前参数只申请单核。"]
+completion = ["记录启动核的计时器和中断，再确认各从核正常上线。"]
+limits = ["没有实机 XNU 日志。节点数量不能证明已启用全部 CPU。"]
+next_action = ["先取得单核早期日志并核对时基。"]
+evidence = []
+
+[[area]]
+id = "memory"
+status = "host-verified"
+paths = ["dts/**", "tests/Board.py", "scripts/build-hardware-dtb.py"]
+components = []
+inputs = ["上游 12 GB 参考机的五段内存布局和 SM8475 设备树。"]
+configuration = ["XNU 参考窗口从 0x900000000 至 0xa7ce00000，不含右端点。owned_memory_size 为 0x17cc00000。"]
+procedure = ["编译 DTB 并合并所有 no-map 范围，检查任意两段均不重叠。"]
+findings = ["将低地址整段预留改为填补细分保留区之间的空隙，不改变原覆盖范围。"]
+completion = ["参考布局预留区并集保持不变，框架能生成 ADT。"]
+limits = ["没有验证 16 GB 机型、动态预留区、固件内存映射或 DMA。"]
+next_action = ["按目标固件的 DTB、DTBO 和 UEFI 内存表分别核实各段及 ramoops。"]
+evidence = [{ kind = "host", reference = "tests/Board.py", result = "锁定版本得到 5185 字节 DTB 和 15692 字节 ADT，参考预留区检查通过。", command = "python3 -B tests/Board.py --unixnu ../Pinned/UniXNU__UniXNU --soc ../Sources/epiloguess__UniXNU-sm8475-common", revision = "01076293c8d3ad87955fad581d68ea3e937a9d3d" }]
+
+[[area]]
+id = "storage"
+status = "host-verified"
+paths = ["package/AsphaltUfs/**", "package/AsphaltSourceStorage/**", "scripts/build-asphalt-source-storage.py", "tests/Storage.cpp"]
+components = []
+inputs = ["SM8475 GCC、UFSHCI 和纯内存构造的 GPT 扇区。"]
+configuration = ["默认关闭板级 UFS 驱动。显式配置使用 0x87000 时钟页，默认独立根卷名为 unixnu。"]
+procedure = ["使用 OpenSSL 开发库编译 tests/Storage.cpp。测试中的 hostRead4k 只能访问预置的内存扇区。"]
+findings = ["原作者的 32 GiB 布局不能推广到原厂 Android。解析器拒绝把 userdata 当作根卷。"]
+completion = ["能区分独立根卷、同名前缀、重复或重叠的条目，并验证时钟判断。"]
+limits = ["未验证真机控制器、DMA、根卷或持久化。完整驱动包含写入路径。"]
+next_action = ["独立核对硬件时钟和 SMMU。保留 Android 数据分区。"]
+evidence = [{ kind = "host", reference = "tests/Storage.cpp", result = "合成 GPT 和时钟条件测试通过，没有请求模拟的 Android 数据扇区。", command = "c++ -std=c++17 -Wall -Wextra -Werror tests/Storage.cpp -lcrypto -o ../Build/Checked/Storage && ../Build/Checked/Storage", revision = "01076293c8d3ad87955fad581d68ea3e937a9d3d" }]
+
+[[area]]
+id = "display"
+status = "planned"
+paths = ["board.toml", "dts/**"]
+components = ["GopFramebuffer"]
+inputs = ["依赖联想 UEFI 传入的 GOP 描述与实际启动图缓冲区。"]
+configuration = ["使用 vc-text=1 和零度旋转。参考缓冲区为 0xb8000000，大小 0x2b00000。"]
+procedure = ["核对基址、长度、行跨度、像素格式、方向和背光输出。"]
+findings = ["GOP 可以作为早期文本方案，不能据此推断图形桌面可用。"]
+completion = ["实机连续显示固件和内核日志，行跨度与方向正确。"]
+limits = ["未确认国行 GOP 内容，尚未接入联想面板和背光控制。"]
+next_action = ["先核对目标固件中的面板时序、DSC 和启动缓冲区。"]
+evidence = []
+
+[[area]]
+id = "input"
+status = "host-verified"
+paths = ["package/AsphaltTouch/**", "tests/Contacts.cpp"]
+components = []
+inputs = ["lenovo-basements 的 asphalt ROW 设备树和 NT36523N 驱动，liuqin 的横屏方向参考。链接见 README。"]
+configuration = ["十指，1600 × 2560，校验手指区前 65 字节。无设备访问。"]
+procedure = ["用合成帧检查边界、重复触点、校验和错误、横屏及释放状态。"]
+findings = ["联想报告格式与小米的事件地址和坐标上限需分开处理。"]
+completion = ["主机测试须通过，解析失败保留前一帧。"]
+limits = ["未接入 SPI、中断、控制器固件、HID 或触控笔，未接收真实帧。"]
+next_action = ["核实面板版本、事件表和上电顺序后再接入传输层。"]
+evidence = [{ kind = "host", reference = "tests/Contacts.cpp", result = "合成报文测试通过。", command = "c++ -std=c++17 -Wall -Wextra -Werror package/AsphaltTouch/Contacts.cpp tests/Contacts.cpp -o ../Build/Checked/Contacts && ../Build/Checked/Contacts", revision = "01076293c8d3ad87955fad581d68ea3e937a9d3d" }]
+
+[[area]]
+id = "gpu"
+status = "planned"
+paths = ["board.toml"]
+components = []
+inputs = ["Adreno 730 和 SM8475 图形内存映射。"]
+configuration = ["暂未加入 GPU 组件。"]
+procedure = ["核对固件版本、内存域、提交队列和显示同步。"]
+findings = ["GOP 文本输出不能证明 GPU 加速。"]
+completion = ["提供同机型的渲染结果和 GPU 提交记录。"]
+limits = ["没有联想设备的 Metal 验证。"]
+next_action = ["先使基础显示和调试输出可用。"]
+evidence = []
+
+[[area]]
+id = "network"
+status = "planned"
+paths = ["board.toml"]
+components = []
+inputs = ["无线芯片、校准资料和对应总线。"]
+configuration = ["未启用网络组件。"]
+procedure = ["分开检查设备枚举、接入、地址分配与端到端传输。"]
+findings = ["Android 下的 USB 调试与目标系统联网能力无关。"]
+completion = ["在目标系统确认实际收发。"]
+limits = ["缺少目标系统网络日志。"]
+next_action = ["确认芯片和总线，再核对驱动依赖。"]
+evidence = []
+
+[[area]]
+id = "audio"
+status = "planned"
+paths = ["board.toml"]
+components = []
+inputs = ["板级音频路由、编解码器和功放。"]
+configuration = ["未启用音频组件。"]
+procedure = ["核对电源时序和功放保护后再检查音频路径。"]
+findings = ["同芯片机型的音频拓扑不能直接复用。"]
+completion = ["确认各声道及音量控制。"]
+limits = ["没有同机型的音频实测。"]
+next_action = ["从目标固件的设备树核实音频节点。"]
+evidence = []
+
+[[area]]
+id = "power"
+status = "planned"
+paths = ["board.toml"]
+components = []
+inputs = ["PMIC、温控、充电与睡眠状态。"]
+configuration = ["当前默认 sleep-disabled=1。"]
+procedure = ["分别验证温度、供电和休眠恢复。"]
+findings = ["禁用睡眠不能证明电源管理正常。"]
+completion = ["温控、供电和恢复均有设备记录。"]
+limits = ["未验证持续负载与待机。"]
+next_action = ["先核对 PMIC、充电路径和温度传感器。"]
+evidence = []
+
+[[area]]
+id = "packaging"
+status = "planned"
+paths = ["scripts/**", "upstream.lock.json", "board.toml"]
+components = ["XnuPrelink", "AppleKeyStoreState", "SoftwareAES"]
+inputs = ["上游工具链、XNU 12377.121.6、匹配的系统组件与联想固件。"]
+configuration = ["引导头参考值为 v4，页大小 4096。"]
+procedure = ["分别验证 kernel、firmware、package，再核对 payload 与 bootimg 的输入。"]
+findings = ["package 仅构建 EDK II 组件。"]
+completion = ["核实各阶段的产物来源、版本和设备匹配性。"]
+limits = ["未生成可启动镜像，不能用其他机型镜像代替。"]
+next_action = ["补齐联想固件和完整构建依赖。"]
+evidence = []
+
+[[area]]
+id = "diagnostics"
+status = "planned"
+paths = ["board.toml", "dts/**"]
+components = []
+inputs = ["GOP 文本输出、串口路由与崩溃日志预留区。"]
+configuration = ["使用 -v、vc-text=1、serial=0、debug=0x14e。"]
+procedure = ["先核对 GOP，再单独验证串口或 USB 调试通道。"]
+findings = ["引导参数没有开启串口。"]
+completion = ["能保存从固件到 XNU 的连续日志并对应到版本。"]
+limits = ["Android ADB 不能充当固件或 XNU 的日志通道。"]
+next_action = ["核实联想板级调试输出和日志区域。"]
 evidence = []
