@@ -24,6 +24,12 @@ scripts/build-linux.sh package           # payload.img; then "unixnu release" fo
 `unixnu fetch` resolves the soc module from GitHub at the pinned commit (`feeds.toml`); `upstream.lock.json`
 pins the framework, XNU, the IPSW kernelcache and the UEFI tree.
 
+### 构建前提
+
+- 原始来源 `document97/uefi-liuqin` 已无法公开访问。锁文件改用 [hhyygg2009 的副本](https://github.com/hhyygg2009/d97-uefi-liuqin/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5)，保留提交 `54cbe7dea749a61762dedd28a341bb9d6ecc1ba5`。另一个[同提交副本](https://github.com/1696108518/uefi-liuqin-dsh/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5)的源码树也是 `511d260d48b34b6973811263c31797480b8f81ce`。请按提交号获取，两个默认分支都已分叉。
+- 该提交只提供 Xiaomi 和 Nothing 平台。完整固件仍需额外的 `Resources/Configs/asphalt.toml` 和 `Platforms/Lenovo/asphaltPkg/`。构建脚本在处理固件前检查这两项。不要把其他设备的平台文件改名当作联想文件使用。
+- 脚本不再指定作者的局域网代理。只有显式设置 `PROXY` 才会覆盖调用环境的代理变量。离线检查无需联网。
+
 ## What is device-specific, and why
 
 - `dts/asphalt.dts`: the DT the kernel sees (ADT via `devicetree.generate()`), audited against the stock tree:

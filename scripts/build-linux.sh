@@ -12,11 +12,24 @@
 set -euo pipefail
 SRC=${SRC:-$HOME/y700-macos/src}
 UEFI=${UEFI:-$HOME/y700-macos/reference/uefi-liuqin}
-PROXY=${PROXY:-http://192.168.122.216:7890}
 OUT=$SRC/UniXNU/out/asphalt/macos-27.3-26C5035r/asphalt_macos
 
+# 在清除构建缓存或修改框架工作树前，先确认联想平台文件齐全。
+for step in "$@"; do
+  if [[ $step == firmware || $step == all ]]; then
+    for file in Resources/Configs/asphalt.toml Platforms/Lenovo/asphaltPkg/asphalt.dsc; do
+      if [[ ! -f "$UEFI/$file" ]]; then
+        printf '缺少联想 UEFI 覆盖层文件 %s\n' "$UEFI/$file" >&2
+        exit 1
+      fi
+    done
+  fi
+done
+
 cd "$SRC/UniXNU"
-export http_proxy=$PROXY https_proxy=$PROXY
+if [[ -n ${PROXY:-} ]]; then
+  export http_proxy="$PROXY" https_proxy="$PROXY"
+fi
 SYSTEM_PATH=$PATH
 # The kernel step: the framework's Darwin cross toolchain, whose clang wrappers first in PATH prepend the
 # target triple. The firmware and package steps build host tools (edk2 BaseTools) and the AARCH64 UEFI with

@@ -16,7 +16,7 @@
     "kernelcache_sha256": "d1003b5143ffd88439b4d45b6017f587171cfe6855660bed05370a2ea5db9fe9"
   },
   "uefi": {
-    "repository": "https://github.com/document97/uefi-liuqin.git",
+    "repository": "https://github.com/hhyygg2009/d97-uefi-liuqin.git",
     "commit": "54cbe7dea749a61762dedd28a341bb9d6ecc1ba5",
     "overlay": "uefi-asphalt-overlay (Platforms/Lenovo/asphaltPkg, Resources/Configs/asphalt.toml)"
   }
