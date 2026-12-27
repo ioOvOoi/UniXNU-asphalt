@@ -9,8 +9,8 @@ framework's own toolchain. Status: **host-side complete through the UFS slice; n
 | image (`fastboot boot`, no partition is written) | what it adds | expected on screen |
 |---|---|---|
 | slice 0 `asphalt_macos_defconfig`, `NATIVE_UFS=n`, no storage | XNU at EL1: ArmDTPlatform + ArmCpu (GICv3/19.2 MHz timer/PSCI smc), vc-text console | kernel text → "no root" |
-| slice 1 `asphalt_macos_defconfig` + storage closure | `package/AsphaltSourceStorage` (from tb322fc): IOStorageFamily/APFS loaded from the kernelcache, inert RootAnchor | step markers → `root policy handoff authentication failed` |
-| slice 2 `asphalt_macos_ufs_defconfig` (board default) | `package/AsphaltUfs`: the SM8475 UFS transport (sheng → tb322fc driver, inherited DMA) + `native-ufs-probe=13` | **GCC/UFSHCI register survey, panic so it stays up** |
+| slice 1 `asphalt_macos_defconfig` + storage closure (default) | `package/AsphaltSourceStorage` (from tb322fc): IOStorageFamily/APFS loaded from the kernelcache, inert RootAnchor | step markers → `root policy handoff authentication failed` |
+| slice 2 `asphalt_macos_ufs_defconfig` (explicit opt-in) | `package/AsphaltUfs`: the SM8475 UFS transport (sheng → tb322fc driver, inherited DMA) + `native-ufs-probe=13` | **GCC/UFSHCI register survey, panic so it stays up** |
 
 Boot arguments are baked into the payload (`EFI/UniXNU/unixnu.toml`); the UEFI menu has a 10 s timeout.
 
@@ -31,8 +31,8 @@ pins the framework, XNU, the IPSW kernelcache and the UEFI tree.
 - `package/AsphaltUfs`, `NATIVE_UFS_SM8475`: the UFS clock/GDSC block is in GCC page `0x87000` on SM8475
   (`0x77000` on SM8550/SM8750), no `ufs_mem_phy_gdsc`; apps SMMU MMU-500 at `0x15000000`. Constants from Linux
   `gcc-sm8450.c` and the tablet's live tree; the slice-2 probe checks them on hardware.
-- Phase 2 (a macOS root on flash) is a partition-level write: the community carves a `unixnu` GPT partition;
-  on this tablet `userdata` (sda15, 32 GiB) is idle, which would avoid touching the GPT. Any write needs an
-  explicit decision; nothing here flashes.
+- **存储边界**。默认配置包含存储框架，不编入 UFS 驱动。探测参数只有在显式启用该驱动时才生效。
+  原来记录的 32 GiB 来自已重新分区的样机。原厂 Android 需要使用 `userdata`，本配置移除了该目标及其继承的系统镜像窗口。
+  独立根卷的名称不代表设备上存在该卷，也不能据此判断某个分区可以覆盖。
 
 See `docs/DEPENDENCIES.md` in the port workspace for every dependency's provenance.

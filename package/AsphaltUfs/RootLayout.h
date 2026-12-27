@@ -1,6 +1,3 @@
-#ifndef ASPHALT_ROOT_PARTITION
-#define ASPHALT_ROOT_PARTITION "userdata"
-#endif
 // SPDX-License-Identifier: BSD-2-Clause-Patent
 #pragma once
 // Shared production parser. Requires hostRead4k, SHA256, diagnostics and C memory primitives.
@@ -61,7 +58,7 @@ static bool rootEntryUsed (const uint8_t *entry)
 
 // Find the exact selected name in LUN 0's primary GPT (4096-byte sectors), then read the
 // manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
-static bool findRootLayout (RootLayout *layout, const char **why, const char *wanted = "userdata",
+static bool findRootLayout (RootLayout *layout, const char **why, const char *wanted,
                             uint64_t lastLba = UINT32_MAX)
 {
   gRootDiagnostic.stage = "GPT header";

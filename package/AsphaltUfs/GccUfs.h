@@ -31,7 +31,7 @@
 #define GCC_UFS_PHY_RX_SYMBOL1_ENABLE   0x870c0
 #define GCC_AGGRE_UFS_PHY_AXI_ENABLE    0x870d4
 #ifndef UFS_ROOT_PARTITION
-#define UFS_ROOT_PARTITION              "userdata"
+#define UFS_ROOT_PARTITION              "unixnu"
 #endif
 #define UFS_HAS_MEM_PHY_GDSC            0
 #else

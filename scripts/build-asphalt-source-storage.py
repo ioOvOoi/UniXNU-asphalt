@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import struct
 import subprocess
 import sys
@@ -76,6 +77,13 @@ def prepare_root_anchor(device: Path, tree: Path, framework: Path, output: Path)
 
 
 def main() -> None:
+    # RootLayout.h 要求 GPT 名称在 36 个字符内以空字符结尾。
+    root_part = os.environ.get("ASPHALT_ROOT_PARTITION", "unixnu")
+    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,35}", root_part):
+        raise SystemExit("ASPHALT_ROOT_PARTITION: 请使用 1 至 35 个字母、数字或 ._-")
+    if root_part.lower() == "userdata":
+        raise SystemExit("ASPHALT_ROOT_PARTITION: 请指定独立分区，禁止使用 Android userdata")
+
     device, tree, framework, _ = resolve_context()
     headers = load_helper("prepare_storage_headers", framework / "scripts/prepare-storage-headers.py")
     target = load_helper("kernel_target", framework / "scripts/kernel_target.py")
@@ -132,7 +140,6 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     if not with_ufs:
         config = tree.parent / ".config"
         with_ufs = config.is_file() and "-DXNU_ASPHALT_UFS=1" in config.read_text()
-    root_part = os.environ.get("ASPHALT_ROOT_PARTITION", "unixnu")
 
     includes = [
         output,

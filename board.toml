@@ -15,10 +15,10 @@
 "os_profile" = "macos-27.3-26C5035r"
 
 ["kernel"]
-"defconfig" = "asphalt_macos_ufs_defconfig"
+"defconfig" = "asphalt_macos_defconfig"
 "config_fragments" = ["arch:configs/common.config", "soc:configs/sm8475.config", "os:configs/macos.config"]
 "patch_series" = ["arch:patches/xnu/series", "soc:patches/xnu-12377/series", "os:patches/xnu/series", "device:patches/xnu/series"]
-# Slice 2: slice 0 plus the device source-storage archive with the SM8475 UFS transport (slice 1 = asphalt_macos_defconfig, no UFS) (build-asphalt-source-storage.py: framework IOBlockStorageDevice/RamBlock/VerifiedRoot + package/AsphaltSourceStorage).
+# 默认只编入存储框架。仅显式选择 UFS 配置时才编入 SM8475 控制器探测代码。
 "archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-asphalt-source-storage.py", "component:AppleKeyStoreState", "component:SoftwareAES"]
 
 ["firmware"]
@@ -122,15 +122,8 @@
 ["package"]
 "unixnu" = "../UniXNU"
 ["package"."defconfig"]
-"macos-27.3-26C5035r" = "asphalt_macos_ufs_defconfig"
+"macos-27.3-26C5035r" = "asphalt_macos_defconfig"
 
-# The flash target for a macOS root (Phase 2). Geometry of this tablet's idle `userdata` partition
-# (sda15: 67,108,864 x 512 B = 32.0 GiB, unmounted; / is sda16 "linux") in 4096-byte blocks -- the least
-# invasive option: write that one partition, leave the GPT alone. The community carves a dedicated
-# `unixnu` partition instead (iceland: 84-300 GiB). Nothing is written by any build step; the userdata
-# report prints the fastboot command for the user to run after an explicit decision.
-[userdata]
-target_partition = "userdata"
-first_lba = 0
-last_lba = 8388607
-lba_bytes = 4096
+# Android 正在使用 userdata。移除系统配置继承的窗口，禁止把某台改分区样机的布局当作默认值。
+[os_overrides."macos-27.3-26C5035r"]
+remove = ["userdata"]
