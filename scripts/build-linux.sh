@@ -1,21 +1,29 @@
 #!/bin/bash
-# Build the asphalt (TB320FC / SM8475) macOS 27.3 images on a Linux host with UniXNU's own toolchain
-# (scripts/linux/setup-toolchain.py). Pinned framework: f383c9fa. Idempotent; run from anywhere.
-#
-#   scripts/build-linux.sh kernel     # .config + kernel.macho (XNU + archives + components + XnuPrelink)
-#   scripts/build-linux.sh firmware   # the UEFI firmware volume with the framework's DarwinBoot
-#   scripts/build-linux.sh package    # the boot image (host tools built with the system gcc)
-#   scripts/build-linux.sh all
-#
-# Layout on the build host: this repo and the framework checkout side by side under $SRC, the Mu-Silicium
-# checkout with the asphaltPkg overlay applied at $UEFI (uefi-asphalt-overlay/apply.sh).
+# 联想 Y700 二代 (TB320FC / SM8475) 的 Linux 构建入口。仅处理内核和固件组件。
+# SRC 下需要 UniXNU，ASPHALT_SOC 指向本地 SM8475 仓库，UEFI 需要联想平台覆盖层。
+# 默认选择 asphalt_macos_defconfig，显式指定 DEFCONFIG 才能编入板级 UFS 驱动。
 set -euo pipefail
+DEVICE=$(cd "$(dirname "$0")/.." && pwd -P)
 SRC=${SRC:-$HOME/y700-macos/src}
 UEFI=${UEFI:-$HOME/y700-macos/reference/uefi-liuqin}
-OUT=$SRC/UniXNU/out/asphalt/macos-27.3-26C5035r/asphalt_macos
+DEFCONFIG=${DEFCONFIG:-asphalt_macos_defconfig}
+case $DEFCONFIG in
+  asphalt_macos_defconfig) ufs=0 ;;
+  asphalt_macos_ufs_defconfig) ufs=1 ;;
+  *) printf '未知的 asphalt DEFCONFIG %s\n' "$DEFCONFIG" >&2; exit 1 ;;
+esac
+if [[ ${ASPHALT_UFS:-$ufs} != "$ufs" ]]; then
+  printf 'ASPHALT_UFS 与 %s 不一致，请使用 DEFCONFIG 选择存储驱动\n' "$DEFCONFIG" >&2
+  exit 1
+fi
+[ $# -gt 0 ] || set -- kernel
 
 # 在清除构建缓存或修改框架工作树前，先确认联想平台文件齐全。
 for step in "$@"; do
+  case $step in
+    kernel|package|firmware|all) ;;
+    *) printf '未知的构建步骤 %s\n' "$step" >&2; exit 1 ;;
+  esac
   if [[ $step == firmware || $step == all ]]; then
     for file in Resources/Configs/asphalt.toml Platforms/Lenovo/asphaltPkg/asphalt.dsc; do
       if [[ ! -f "$UEFI/$file" ]]; then
@@ -26,7 +34,14 @@ for step in "$@"; do
   fi
 done
 
+# 固件预检和框架必须使用同一份 SoC 文件。把路径固定到切换目录之前。
+export ASPHALT_SOC
+ASPHALT_SOC=$(cd "${ASPHALT_SOC:-$DEVICE/../UniXNU-sm8475-common}" && pwd -P)
+UEFI=$(realpath -m "$UEFI")
 cd "$SRC/UniXNU"
+OUT_ROOT=${UNIXNU_OUT:-$PWD/out}
+OUT="$OUT_ROOT/asphalt/macos-27.3-26C5035r/${DEFCONFIG%_defconfig}"
+COMMON=(-D "$DEVICE" --out "$OUT_ROOT" --local-module "soc:sm8475=$ASPHALT_SOC")
 if [[ -n ${PROXY:-} ]]; then
   export http_proxy="$PROXY" https_proxy="$PROXY"
 fi
@@ -41,35 +56,33 @@ KERNEL_PATH=/opt/unixnu-linux/CommandLineTools/usr/bin:/opt/unixnu-linux/bin:$SY
 # Darwin cross compiler is reached through the xcrun/clang wrappers the framework puts first in PATH.
 GNU_HOST_TOOLS=(CC=/usr/bin/gcc CXX=/usr/bin/g++ LD=/usr/bin/ld AR=/usr/bin/ar AS=/usr/bin/as)
 
-# Header patches (device patches touching headers) need installhdrs to run again: its stamp only follows
-# board_config.h. And the Linux kernel step needs the profile-derived Darwin target (see the script).
-rm -f "$OUT"/tree/.cache/fakeroot/.xnu-*-headers 2>/dev/null || true
-( cd "$SRC/UniXNU-asphalt" && python3 scripts/patch-unixnu-linux-env.py --unixnu "$SRC/UniXNU" )
+# 带 --os 的后续命令会让框架重新选取默认配置，覆盖已选的 UFS 配置。
+# 框架按输出根目录共享 state.json。并发调用不能在编译中途切换配置。
+mkdir -p "$OUT_ROOT"
+exec 9>>"$OUT_ROOT/.asphalt-build.lock"
+if ! flock -n 9; then
+  printf '无法锁定 asphalt 输出目录 %s\n' "$OUT_ROOT" >&2
+  exit 1
+fi
+export ASPHALT_UFS="$ufs"
+python3 ./unixnu defconfig "$DEFCONFIG" "${COMMON[@]}"
 
-stage() {
+stage() (
   case $1 in
     kernel)
-      # DEFCONFIG=asphalt_macos_ufs_defconfig ASPHALT_UFS=1 scripts/build-linux.sh kernel  -> slice 2 (UFS)
+      # 头文件补丁不在框架原有的缓存依赖中，只清理本次配置的安装标记。
+      rm -f "$OUT"/tree/.cache/fakeroot/.xnu-*-headers
+      python3 "$DEVICE/scripts/patch-unixnu-linux-env.py" --unixnu "$PWD"
       export PATH=$KERNEL_PATH
-      [ -n "${ASPHALT_UFS:-}" ] && export ASPHALT_UFS
-      if [ -n "${DEFCONFIG:-}" ]; then
-        # A non-default defconfig: select it by name (the work tree is out/<device>/<os>/<name>; without
-        # --os the build takes the defconfig the state recorded last).
-        python3 ./unixnu defconfig "$DEFCONFIG" -D "$SRC/UniXNU-asphalt" --os macos-27
-        python3 ./unixnu build kernel -j "${JOBS:-64}"
-      else
-        [ -f "$OUT/.config" ] || python3 ./unixnu defconfig asphalt_macos_defconfig -D "$SRC/UniXNU-asphalt" --os macos-27
-        python3 ./unixnu build kernel -j "${JOBS:-64}" --os macos-27
-      fi ;;
+      python3 ./unixnu build kernel "${COMMON[@]}" -j "${JOBS:-$(nproc)}" ;;
     firmware)
       export PATH=$SYSTEM_PATH "${GNU_HOST_TOOLS[@]}"
-      python3 ./unixnu build firmware --os macos-27 -D "$SRC/UniXNU-asphalt" --uefi "$UEFI" ;;
+      python3 ./unixnu build firmware "${COMMON[@]}" --uefi "$UEFI" ;;
     package)
       export PATH=$SYSTEM_PATH "${GNU_HOST_TOOLS[@]}"
-      python3 ./unixnu package --os macos-27 -D "$SRC/UniXNU-asphalt" ;;
+      python3 ./unixnu build package "${COMMON[@]}" ;;
   esac
-}
-[ $# -gt 0 ] || set -- kernel
+)
 for s in "$@"; do
   if [ "$s" = all ]; then stage kernel; stage firmware; stage package; else stage "$s"; fi
 done

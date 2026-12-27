@@ -38,7 +38,8 @@ def main():
     source = (device / args.source).resolve()
     if not source.is_file():
         raise SystemExit(f'{source} missing: the board DTS is part of the device repository')
-    includes = [Path(item) for item in args.include] or [Path('../UniXNU-sm8475-common/dts')]
+    soc = Path(os.environ.get('ASPHALT_SOC', '../UniXNU-sm8475-common'))
+    includes = [Path(item) for item in args.include] or [soc / 'dts']
     directories = []
     for item in includes:
         directory = item if item.is_absolute() else (device / item).resolve()

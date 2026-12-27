@@ -22,9 +22,7 @@
 "archives" = ["build-corecrypto-14.py", "build-corecrypto-14.py --namespace", "component:ArmDTPlatform", "component:ArmCpu", "build-libpthread-kernel.py", "build-asphalt-source-storage.py", "component:AppleKeyStoreState", "component:SoftwareAES"]
 
 ["firmware"]
-# Derived from uefi-liuqin (Mu-Silicium, Platforms/Nothing/pongPkg -> liuqinPkg) -> Platforms/Lenovo/asphaltPkg, applied
-# as an overlay (uefi-asphalt-overlay/apply.sh). The standalone build_uefi.py build passed; this section drives
-# the framework build firmware step so the final FD carries the framework DarwinBoot for macOS 27.3.
+# 联想覆盖层需单独提供。锁定的 Mu 源码和本仓库均不含 asphaltPkg。
 "config" = "asphalt"
 "dsc" = "Platforms/Lenovo/asphaltPkg/asphalt.dsc"
 "fd" = "Build/asphaltPkg/{target}_CLANGPDB/FV/SILICIUM_UEFI.fd"
@@ -64,10 +62,10 @@
 # vc-text=1: the macOS profile's macos-verbose-text-console.patch keeps XNU's own framebuffer text
 # console off unless asked; with it the kernel console is drawn on the boot framebuffer DarwinBoot
 # passes from the UEFI GOP (the stock splash buffer on this board) - the only on-screen channel of
-# slice 0, which has no display kext.
+# this profile, which has no display kext.
 "kernel_args" = ["-v", "vc-text=1", "serial=0", "debug=0x14e", "cpus=1", "kt_fixed_zones=240", "-no_slto_panic", "disable-watchdogd=1", "timebase-hz=19200000", "native-source-storage=1", "native-ufs-probe=13"]
 
-["payload.runtime"]
+["payload"."runtime"]
 "enabled" = false
 "userland_manifest" = "configs/userland.toml"
 
@@ -79,8 +77,7 @@
 "owned_memory_size" = "0x17cc00000"
 
 ["bootimg"]
-# The bootloader-facing device tree that the firmware preflight compiles from dts/asphalt.dtb (relative to
-# the build tree). The payload carries its own generated copy with the chosen nodes (kernel.macho.adt).
+# 固件预检从设备仓库的 dts/asphalt.dts 生成此文件，输出路径相对构建树。
 "dtb" = "build/asphalt/asphalt.dtb"
 "embed_payload" = true
 
