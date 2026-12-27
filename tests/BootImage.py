@@ -17,6 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--unixnu", type=Path, required=True)
     parser.add_argument("--uefi", type=Path, required=True, help="锁定的 Mu-Silicium 源码根目录")
+    parser.add_argument("--check-zero-offset", action="store_true", help="还要验证框架的 ARM64 偏移选项")
     args = parser.parse_args()
     sys.path.insert(0, str(args.unixnu.resolve() / "scripts"))
     from unixnu import bootimg, ramdisk
@@ -67,6 +68,17 @@ def main():
         ramdisk.decode(packed, restored)
         if sha256_file(source) != sha256_file(restored):
             raise SystemExit("解压后的逻辑数据不一致")
+
+        if args.check_zero_offset:
+            # 不带载荷重打包，单独比较 shim。FD 拷贝循环的机器码应逐字节保持一致。
+            with config.open("a", encoding="utf8") as stream:
+                stream.write("\n[boot_shim]\nrequires_kernel_header = true\ntext_offset = 0\n")
+            probe = bootimg.build(ctx, work, dummy, dtb, output=work / "probe" / "probe.img")
+            original = data[4096:4096 + report["shim_bytes"]]
+            actual = probe.read_bytes()[4096:4096 + len(original)]
+            if actual != original[:8] + bytes(8) + original[16:]:
+                raise SystemExit("框架未单独清零 ARM64 text_offset")
+            print("PASS 原始 FD 地址 0xA7100000，ARM64 text_offset 置零，拷贝指令和长度不变")
 
         # 直接让框架走一次超限路径，确认它保留上一次成功的构建。
         board["bootimg"]["image"]["ramdisk_compression"] = "none"

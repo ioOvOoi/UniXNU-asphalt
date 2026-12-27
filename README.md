@@ -61,10 +61,39 @@ python3 -B tests/BootImage.py --unixnu ../UniXNU --uefi ../d97-uefi-liuqin
 
 测试用非零 FD 地址 0xA7100000，检查原版 BootShim 写出的 ARM64 头字段、解压后内容和超限时对上次输出的保护。原版将 FD 绝对地址写入 text_offset。[同型 12 GB 实机记录](https://github.com/paijipao123/y700-macos-asphalt/blob/e675d3fa15233dae4444eef743b201ce8841d438/docs/DEBUG-LOG.md)报告了该字段在联想 ABL 上的装载问题。此测试只检查打包行为，未验证固件实际装载或发现压缩卷。合成数据中的空白部分容易压缩，无法预测真实内核和驱动的体积。
 
+### 国行实验平台
+
+本分支在电脑上生成、编译并解析 TB320FC_PRC 的 UEFI 固件卷。当前目标是验证引导交接。**不要把固件卷写入平板。** 它没有安卓启动容器、Apple 系统或可挂载的根卷，也没有通过联想实机启动验证。
+
+1. 准备 [锁定的 Mu-Silicium 源码](https://github.com/hhyygg2009/d97-uefi-liuqin/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5) 和 [Device-Binaries 的 INF 描述](https://github.com/Project-Silicium/Device-Binaries/tree/a1501e0c2e642d6ac0d8f52c85af2a67b75a7799/pong)。只使用后者的文本模板。所有厂商程序、依赖关系和 RAW 文件取自本地国行固件。
+2. 在 Git 目录外准备经原厂签名验证、完整解出的 CN350 `uefi.img`、`vendor_boot.img` 和 `dtbo.img`。确认版本和来源，脚本本身只检查已知文件摘要。
+3. 框架使用 [基于 f383c9fa 的交接修复](https://github.com/ioOvOoi/UniXNU/commit/cbac8c1996bf73461690de8e20d7037baba504a5)。保留上游锁定记录便于核对差异。直接使用未修复的版本会缺少前缀设置，也不会识别 `boot_shim.text_offset`。
+4. 在独立构建目录生成覆盖层。示例假设当前目录为本设备仓库，`../d97-uefi-liuqin/Binaries/pong` 中已放好锁定版 INF。原厂文件、覆盖层、固件卷和清单均须留在本地。
+
+```sh
+python3 -I -B scripts/PrepareFirmware.py --uefi ../d97-uefi-liuqin --stock ../CN350/uefi.img --output ../Overlay
+python3 -I -B tests/CN350.py --stock-dir ../CN350
+python3 -I -B tests/BootImage.py --unixnu ../AsphaltFramework --uefi ../d97-uefi-liuqin --check-zero-offset
+```
+
+用覆盖层中的 `Binaries/asphalt`、`Platforms/Lenovo/asphaltPkg`、`Resources/Configs/asphalt.toml` 补充一次性的 Mu-Silicium 构建树。`board.toml` 指定 DSC、搜索路径和补丁。固件构建需锁定的 Mu 子模块、Clang、LLVM、EDK II BaseTools、DarwinBoot 和该框架的 `package`。以上脚本仅准备并核验输入。编译后，可继续从最终 DEBUG 固件卷读取 FFS，逐个比较联想模块内容。
+
+```sh
+python3 -I -B tests/CN350.py --stock-dir ../CN350 --uefi ../d97-uefi-liuqin \
+  --fd ../Build/asphaltPkg/DEBUG_CLANGPDB/FV/SILICIUM_UEFI.fd --manifest ../Overlay/Binaries/asphalt/manifest.json
+```
+
+国行固件的 UEFI FD 窗口为 `0xA7000000 + 4 MiB`。保留低 1 MiB，实验卷占其余 3 MiB。保留 CPU 向量、内核区、显示区和设备树中的 QTEE 区。Mu 缺少厂商的动态预留枚举，四处动态项暂按静态保留。此处的低地址表不能确定供 XNU 使用的高地址连续内存。
+
+- 面板为 NT36523N，使用 SimpleFb，宽高为 1600 × 2560。实际 GOP 行跨度、颜色顺序及亮屏均未验证。
+- 保留 Fat、DiskIo 和 Partition 等内存盘依赖。实验卷排除实体 UFS、SD、USB 大容量存储、SPMI、PMIC 和按键模块。这个选择不构成任何真机无写入保证。
+- [ARM64 Image 约定](https://docs.kernel.org/arch/arm64/booting.html)区分相对装载偏移和固件拷贝目的地址。本板的候选偏移为零。依据 [Android 的厂商内存盘交接说明](https://source.android.com/docs/core/architecture/partitions/vendor-boot-partitions)，只在起点或原厂 v4 头给出的前缀末端查找压缩卷。CN350 的单段前缀为 10829118 字节。实际 ABL 给出的地址和长度还未观测。
+- 感谢 [liuqinPkg 的 SM8475 平台和原厂模块导入工具](https://github.com/hhyygg2009/d97-uefi-liuqin/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5/Platforms/Xiaomi/liuqinPkg)、[Project Silicium](https://github.com/Project-Silicium/Device-Binaries) 的 INF 格式和 [paijipao123](https://github.com/paijipao123/y700-macos-asphalt) 公布的早期启动问题记录。本工具从锁定源码派生实验平台并保留原文件的许可声明。
+
 ### 构建前提
 
 - 原始来源 `document97/uefi-liuqin` 已无法公开访问。锁文件改用 [hhyygg2009 的副本](https://github.com/hhyygg2009/d97-uefi-liuqin/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5)，保留提交 `54cbe7dea749a61762dedd28a341bb9d6ecc1ba5`。另一个[同提交副本](https://github.com/1696108518/uefi-liuqin-dsh/tree/54cbe7dea749a61762dedd28a341bb9d6ecc1ba5)的源码树也是 `511d260d48b34b6973811263c31797480b8f81ce`。请按提交号获取，两个默认分支都已分叉。
-- 该提交只提供 Xiaomi 和 Nothing 平台。完整固件仍需额外的 `Resources/Configs/asphalt.toml` 和 `Platforms/Lenovo/asphaltPkg/`。构建脚本在处理固件前检查这两项。不要把其他设备的平台文件改名当作联想文件使用。
+- 该提交只提供 Xiaomi 和 Nothing 平台。构建前须用国行生成器补齐联想配置和平台目录。不要直接使用其他机型的启动镜像。
 - 脚本不再指定作者的局域网代理。只有显式设置 `PROXY` 才会覆盖调用环境的代理变量。离线检查无需联网。
 
 ## What is device-specific, and why
