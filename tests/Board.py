@@ -77,6 +77,11 @@ def main():
             raise SystemExit("未加载 asphalt 的 macOS 配置")
         if initial.board["payload"]["runtime"]["enabled"] is not False:
             raise SystemExit("启动配置中的 runtime 禁用设置没有生效")
+        boot = initial.board["bootimg"]
+        if boot.get("max_image_bytes") != 96 * 1024 * 1024:
+            raise SystemExit("完整启动容器上限应为 96 MiB")
+        if not boot["embed_payload"] or boot["image"].get("ramdisk_compression") != "uefi-chunks":
+            raise SystemExit("内嵌 FAT 卷需由 UniXNURamDiskDxe 按块解压")
         default = "asphalt_macos_defconfig"
         if initial.config_name != default or initial.board["kernel"]["defconfig"] != default:
             raise SystemExit("默认配置不应选择 UFS 驱动")

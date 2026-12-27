@@ -77,17 +77,21 @@
 "owned_memory_size" = "0x17cc00000"
 
 ["bootimg"]
+# TB320FC 国行 CN350 的原厂 OTA 给 boot 分配 96 MiB。上限覆盖完整容器和页对齐填充。
+"max_image_bytes" = 100663296
 # 固件预检从设备仓库的 dts/asphalt.dts 生成此文件，输出路径相对构建树。
 "dtb" = "build/asphalt/asphalt.dtb"
 "embed_payload" = true
 
 ["bootimg"."image"]
-# Same header the SM8475 liuqin port boots with RAM-only `fastboot boot` (scripts/build-bootimg.py).
+# 原厂 CN350 的 boot 头是 v4。其他机型的临时启动经验不代表联想 ABL 支持 `fastboot boot`。
 "header_version" = 4
 "pagesize" = 4096
 "kernel_compression" = "none"
+# 160 MiB FAT 卷无法按原样嵌入。需要与框架的 UniXNURamDiskDxe 配套。
+"ramdisk_compression" = "uefi-chunks"
 "os_version" = "13.0.0"
-"os_patch_level" = "2024-06"
+"os_patch_level" = "2025-02"
 "base" = "0x0"
 "kernel_offset" = "0x00008000"
 "ramdisk_offset" = "0x01000000"
