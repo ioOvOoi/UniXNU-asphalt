@@ -28,8 +28,20 @@
         #size-cells = <2>;
         ranges;
 
-        // The four DRAM banks outside the XNU window.
-        dram0: dram-bank0@80000000 { reg = <0x0 0x80000000 0x0 0x6a000000>; no-map; };
+        // 第一段 DRAM [0x80000000, 0xea000000) 中，固件和启动画面已在下方分别预留。
+        // 这里只列余下的间隙，保证整段仍为 no-map，并避免与 fw@80000000 重复。
+        dram0: dram-bank0@808f4000 {
+            reg = <0x0 0x808f4000 0x0 0x0000c000>,
+                  <0x0 0x85200000 0x0 0x00500000>,
+                  <0x0 0x87f00000 0x0 0x00100000>,
+                  <0x0 0x8b91c000 0x0 0x000e4000>,
+                  <0x0 0x9fd00000 0x0 0x07100000>,
+                  <0x0 0xa6e40000 0x0 0x000c0000>,
+                  <0x0 0xa7000000 0x0 0x11000000>,
+                  <0x0 0xbab00000 0x0 0x25500000>,
+                  <0x0 0xe5700000 0x0 0x03100000>;
+            no-map;
+        };
         dram1: dram-bank1@ed900000 { reg = <0x0 0xed900000 0x0 0x12700000>; no-map; };
         dram2: dram-bank2@800000000 { reg = <0x8 0x00000000 0x0 0x39900000>; no-map; };
         dram3: dram-bank3@840000000 { reg = <0x8 0x40000000 0x0 0xc0000000>; no-map; };
