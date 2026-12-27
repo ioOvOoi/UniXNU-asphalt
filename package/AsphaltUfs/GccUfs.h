@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: BSD-2-Clause-Patent
-// SM8550 GCC registers used by UFS, transcribed as facts from the public
-// Linux gcc-sm8550.c clock driver. No write is performed by NativeUfs yet.
+// 依据 Linux gcc-sm8450.c 与 gcc-sm8550.c 的寄存器布局。此处只定义常量和时钟状态判断。
 #ifndef NATIVE_UFS_GCC_UFS_H
 #define NATIVE_UFS_GCC_UFS_H
 
@@ -67,7 +66,7 @@
 // bus_aggr_clk in the board DT: gcc_aggre_ufs_phy_axi_clk, halt/enable 0x770e4, HW clock gating bit1
 #define GCC_AGGRE_UFS_PHY_AXI_ENABLE  0x770e4
 #ifndef UFS_ROOT_PARTITION
-#define UFS_ROOT_PARTITION            "userdata"
+#define UFS_ROOT_PARTITION            "unixnu"
 #endif
 #endif
 #endif /* NATIVE_UFS_SM8475 */

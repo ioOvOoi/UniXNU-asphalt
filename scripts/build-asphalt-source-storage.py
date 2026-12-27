@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: BSD-2-Clause-Patent
-"""Build ASPHALT SM8750P source-storage archive (libAsphaltSourceStorage.a).
+"""Build ASPHALT SM8475 source-storage archive (libAsphaltSourceStorage.a).
 
-Links deferred IOBlockStorageDevice + SM8750P NativeUfs (with runtime/build-time
+Links deferred IOBlockStorageDevice + optional SM8475 NativeUfs (with runtime/build-time
 partition selection) + NativeRamBlock + VerifiedRoot + BootWatchdogPolicy.
 """
 from __future__ import annotations
@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import struct
 import subprocess
 import sys
@@ -76,6 +77,14 @@ def prepare_root_anchor(device: Path, tree: Path, framework: Path, output: Path)
     return anchor
 
 
+def ufs_enabled(config: dict, requested: str | None) -> bool:
+    # 只认最终配置的完整编译参数。遗留环境变量不能改变驱动选择。
+    enabled = "-DXNU_ASPHALT_UFS=1" in shlex.split(config.get("XNU_EXTRA_CFLAGS", ""))
+    if requested not in (None, "", str(int(enabled))):
+        raise SystemExit("ASPHALT_UFS 与内核配置不一致，请使用 DEFCONFIG 选择存储驱动")
+    return enabled
+
+
 def main() -> None:
     # RootLayout.h 要求 GPT 名称在 36 个字符内以空字符结尾。
     root_part = os.environ.get("ASPHALT_ROOT_PARTITION", "unixnu")
@@ -85,6 +94,10 @@ def main() -> None:
         raise SystemExit("ASPHALT_ROOT_PARTITION: 请指定独立分区，禁止使用 Android userdata")
 
     device, tree, framework, _ = resolve_context()
+    sys.path.insert(0, str(framework / "scripts"))
+    from unixnu.config import parse_config
+    config = parse_config((tree.parent / ".config").read_text())
+    with_ufs = ufs_enabled(config, os.environ.get("ASPHALT_UFS"))
     headers = load_helper("prepare_storage_headers", framework / "scripts/prepare-storage-headers.py")
     target = load_helper("kernel_target", framework / "scripts/kernel_target.py")
 
@@ -131,15 +144,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
     osx.write_text("#include <TargetConditionals.h>\n#undef TARGET_OS_OSX\n#define TARGET_OS_OSX 1\n")
 
     ss_dir = device / "package/AsphaltSourceStorage"
-    # ASPHALT_UFS=1: the SM8475 UFS transport (package/AsphaltUfs, tb322fc's ShengUfs with the SM8475 GCC
-    # page and no ufs_mem_phy_gdsc), inherited DMA from the firmware. Runtime gate native-ufs-root=1.
     ufs_dir = device / "package/AsphaltUfs"
-    # ASPHALT_UFS=1 selects it; otherwise follow the kernel configuration (the defconfig's
-    # XNU_EXTRA_CFLAGS carries -DXNU_ASPHALT_UFS=1 for the UFS slice), so "unixnu release" needs no extra env.
-    with_ufs = os.environ.get("ASPHALT_UFS", "0") == "1"
-    if not with_ufs:
-        config = tree.parent / ".config"
-        with_ufs = config.is_file() and "-DXNU_ASPHALT_UFS=1" in config.read_text()
 
     includes = [
         output,
@@ -155,7 +160,7 @@ OSDefineOperatorMethods(IOBlockStorageDevice)
            f'-DXNU_ASPHALT_ROOT_PARTITION="{root_part}"'] if with_ufs else []),
         f'-DASPHALT_ROOT_PARTITION="{root_part}"',
         f'-DXNU_ASPHALT_UFS_ROOT_PARTITION="{root_part}"',
-                "-DNATIVE_VERIFIED_BLOCK=1",
+        "-DNATIVE_VERIFIED_BLOCK=1",
         "-DNATIVE_VERIFIED_BLOCK_MULTI_POLICY=1",
         "-DNATIVE_VERIFIED_POLICY_HANDOFF=1",
         "-include",

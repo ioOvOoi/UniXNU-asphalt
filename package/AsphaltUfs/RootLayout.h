@@ -4,7 +4,7 @@
 // ---- LUN 0 GPT and the root-image manifest -------------------------------------------------
 struct RootWindow {
   char name[32];
-  uint64_t offset;   // bytes from the start of the userdata partition
+  uint64_t offset;   // 相对于指定根卷起点的字节偏移
   uint64_t size;     // bytes
   uint8_t sha256[32];
 };
@@ -57,7 +57,7 @@ static bool rootEntryUsed (const uint8_t *entry)
 }
 
 // Find the exact selected name in LUN 0's primary GPT (4096-byte sectors), then read the
-// manifest at its first block. Read-only. Returns false only if the GPT itself is unusable.
+// manifest at its first block. Reject a missing, reserved or ambiguous root partition.
 static bool findRootLayout (RootLayout *layout, const char **why, const char *wanted,
                             uint64_t lastLba = UINT32_MAX)
 {
@@ -66,6 +66,11 @@ static bool findRootLayout (RootLayout *layout, const char **why, const char *wa
   size_t nameLength = wanted ? strnlen (wanted, 36) : 0;
   if (!nameLength || nameLength == 36) {
     *why = "invalid root partition name";
+    return false;
+  }
+  // 当前板型保留 Android 数据分区。直接调用解析器也不能把它选作根卷。
+  if (strcmp (wanted, "userdata") == 0) {
+    *why = "Android userdata is reserved";
     return false;
   }
   if (!gScratch) {
