@@ -4,6 +4,24 @@ UniXNU macOS 27.3 (26C5035r, kernel 12377.121.6) for the **Lenovo Legion Y700 Ge
 Qualcomm SM8475)**: a native XNU bring-up on the device tree platform, built entirely on Linux with the
 framework's own toolchain. Status: **host-side complete through the UFS slice; nothing validated on hardware yet.**
 
+## 电脑端检查
+
+需要 Python 3.11 以上、`dtc`、C++17 编译器和两个本地源码目录。默认使用同级的 `UniXNU` 和 `UniXNU-sm8475-common`，提交号分别见 `upstream.lock.json` 和 `feeds.toml`。在本仓库根目录执行下列命令。检查不调用 ADB 或 fastboot。
+
+```sh
+python3 -B tests/Board.py
+mkdir -p build
+c++ -std=c++17 -Wall -Wextra -Werror package/AsphaltTouch/Contacts.cpp tests/Contacts.cpp -o build/Contacts
+./build/Contacts
+```
+
+`tests/Board.py` 可用 `--unixnu DIR --soc DIR` 指定源码目录。它调用框架的配置合并、DTB 编译和 ADT 生成逻辑，检查存储目标、内存保留区、启动画面和崩溃日志区域。**只检验仓库的 12 GB 参考布局。** 16 GB 机器需另行核对实际 DRAM 分段、动态预留范围和 GOP 参数。不能按容量放大示例窗口。
+
+`package/AsphaltTouch` 是未接入内核的手指报文解析代码。合成测试覆盖完整报告和前 65 字节的校验区、十点坐标、横屏方向和无效帧。它不包含 SPI 初始化、固件、中断、触控笔或 HID 注册。横屏转换只有在显示端采用相同方向时才适用。
+
+- 感谢 [lenovo-basements 的设备树](https://github.com/lenovo-basements/lenovo-sm8475-mainline/blob/b6a791031316e9a15d1c683340974e847eea032b/arch/arm64/boot/dts/qcom/sm8475-lenovo-asphalt-row.dts#L483-L505)和 [NT36523N 驱动](https://github.com/lenovo-basements/lenovo-sm8475-mainline/blob/b6a791031316e9a15d1c683340974e847eea032b/drivers/input/touchscreen/novatek-nt36523n.c#L582-L629)提供触点格式、校验范围及像素边界依据。解析代码沿用 GPL-2.0-or-later。
+- 感谢 [verssionhack 的 liuqin 触控实现](https://github.com/verssionhack/UniXNU-liuqin/blob/c0d93bc96330d21faa54bdce6990ed503453f043/scripts/liuqin-analysis/r103-input/LiuqinTouch.cpp#L141-L161)提供屏幕和指针旋转的对应关系。不要直接使用小米的事件地址、固件或屏幕尺寸。
+
 ## Slices
 
 | image (`fastboot boot`, no partition is written) | what it adds | expected on screen |
