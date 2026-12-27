@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 // 仅用合成报文验证坐标和错误处理，不访问设备。
 #include "../package/AsphaltTouch/Contacts.h"
+#ifdef NDEBUG
+#error "触点测试需要启用断言"
+#endif
 #include <cassert>
 #include <cstdio>
 #include <initializer_list>

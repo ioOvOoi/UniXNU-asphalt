@@ -20,7 +20,8 @@ struct Report {
     unsigned count;
 };
 
-// 只解析手指数据。无效帧或控制帧不改变上一帧，成功且 count == 0 表示全部抬起。
+// 只接收正常触控模式的手指报告，不用于休眠唤醒手势。
+// 解码失败时保留上一帧，成功且 count == 0 表示全部抬起。
 bool decode(const uint8_t *frame, size_t size, Report &report);
 
 // 对应 liuqin 的横屏拷贝方向。只有显示端采用这个方向时才调用。
